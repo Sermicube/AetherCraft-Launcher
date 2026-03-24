@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  owner
+  admin
+  player
+}
+
+enum FileType {
+  mod
+  pack
+  map
+  patch
+  config
+}
+
+model User {
+  id                String    @id @default(uuid())
+  microsoftId       String    @unique @map("microsoft_id")
+  minecraftUuid     String?   @unique @map("minecraft_uuid")
+  minecraftUsername String?   @map("minecraft_username")
+  role              Role      @default(player)
+  active            Boolean   @default(true)
+  lastLogin         DateTime? @map("last_login")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  sessions    Session[]
+  uploadedFiles ServerFile[]
+  auditLogs   AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  jwtTokenHash String   @map("jwt_token_hash")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model ServerFile {
+  id           String   @id @default(uuid())
+  filename     String
+  type         FileType
+  s3Key        String   @unique @map("s3_key")
+  sizeBytes    BigInt   @map("size_bytes")
+  checksum     String   @map("checksum_sha256")
+  active       Boolean  @default(true)
+  uploadedById String   @map("uploaded_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  versions   ServerFileVersion[] @relation("FileVersions")
+  uploader   User                @relation(fields: [uploadedById], references: [id])
+
+  @@map("server_files")
+}
+
+model ServerFileVersion {
+  id            String     @id @default(uuid())
+  fileId        String     @map("file_id")
+  versionNumber Int        @map("version_number")
+  s3Key         String     @map("s3_key")
+  checksum      String     @map("checksum_sha256")
+  changelog     String?
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  file ServerFile @relation("FileVersions", fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, versionNumber])
+  @@map("file_versions")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String   @map("actor_id")
+  action    String
+  payload   Json?
+  ipAddress String?  @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@map("audit_log")
+}
