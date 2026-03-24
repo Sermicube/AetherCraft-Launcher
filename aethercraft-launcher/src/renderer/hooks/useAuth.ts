@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { authApi } from '../services/api'
+import { api } from '../services/api'
 
 export type Role = 'owner' | 'admin' | 'player'
 
@@ -13,14 +13,16 @@ export interface Profile {
 
 type AuthState =
   | { status: 'idle' }
+  | { status: 'restoring' }        // ← agrega esta línea
+  | { status: 'dev-form' }
   | { status: 'loading'; step: string }
   | { status: 'authenticated'; profile: Profile }
   | { status: 'error'; message: string }
 
 export function useAuth() {
-  const [state, setState] = useState<AuthState>({ status: 'idle' })
+  // Estado inicial: restoring en lugar de idle
+  const [state, setState] = useState<AuthState>({ status: 'restoring' })
 
-  // Al montar, revisar si hay sesión guardada
   useEffect(() => {
     async function restoreSession() {
       const [jwt, profileRaw] = await Promise.all([
@@ -31,80 +33,52 @@ export function useAuth() {
         try {
           const profile = JSON.parse(profileRaw) as Profile
           setState({ status: 'authenticated', profile })
+          return
         } catch {
           await window.electron.store.delete('jwt')
           await window.electron.store.delete('profile')
         }
       }
+      setState({ status: 'idle' })  // ← solo va a idle si no hay sesión
     }
     restoreSession()
   }, [])
 
-  const login = useCallback(async () => {
-    setState({ status: 'loading', step: 'Conectando con Microsoft...' })
+  const login = useCallback(() => {
+    setState({ status: 'dev-form' })
+  }, [])
 
+  const devLogin = useCallback(async (minecraftUsername: string, minecraftUuid: string) => {
+    console.log('[devLogin] iniciando...')
+    setState({ status: 'loading', step: 'Verificando cuenta Minecraft...' })
     try {
-      // 1. Pedir URL de OAuth al backend
-      const { data: urlRes } = await authApi.getOAuthUrl()
-      const { url, state: oauthState } = urlRes.data
-
-      // 2. Abrir el browser del OS con la URL de Microsoft
-      setState({ status: 'loading', step: 'Esperando login en Microsoft...' })
-      await window.electron.openOAuth(url)
-
-      // 3. Esperar el callback (llega por el deep link aethercraft://)
-      const { code } = await new Promise<{ code: string; state: string }>(
-        (resolve, reject) => {
-          const timeout = setTimeout(() => {
-            window.electron.removeOAuthListeners()
-            reject(new Error('Tiempo de espera agotado. Intenta de nuevo.'))
-          }, 5 * 60 * 1000) // 5 minutos
-
-          window.electron.onOAuthCallback((data) => {
-            clearTimeout(timeout)
-            window.electron.removeOAuthListeners()
-            if (data.state !== oauthState) {
-              reject(new Error('Estado OAuth inválido. Posible ataque CSRF.'))
-            } else {
-              resolve(data)
-            }
-          })
-
-          window.electron.onOAuthError(({ error }) => {
-            clearTimeout(timeout)
-            window.electron.removeOAuthListeners()
-            reject(new Error(`Microsoft rechazó el login: ${error}`))
-          })
-        }
-      )
-
-      // 4. Intercambiar code por JWT en nuestro backend
-      setState({ status: 'loading', step: 'Verificando cuenta de Minecraft...' })
-      const { data: callbackRes } = await authApi.callback(code, oauthState)
-      const { token, profile } = callbackRes.data
-
-      // 5. Guardar sesión
-      setState({ status: 'loading', step: 'Consultando whitelist...' })
+      const { data: res } = await api.post('/auth/dev-login', {
+        minecraftUsername,
+        minecraftUuid,
+      })
+      console.log('[devLogin] respuesta del backend:', res)
+      const { token, profile } = res.data
+      console.log('[devLogin] guardando token...')
       await window.electron.store.set('jwt', token)
       await window.electron.store.set('profile', JSON.stringify(profile))
-
+      console.log('[devLogin] setState authenticated, profile:', profile)
       setState({ status: 'authenticated', profile })
+      console.log('[devLogin] listo')
     } catch (err: unknown) {
+      console.error('[devLogin] error:', err)
       const message =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        (err as any)?.response?.data?.error ??
         (err instanceof Error ? err.message : 'Error desconocido')
       setState({ status: 'error', message })
     }
   }, [])
 
-  const logout = useCallback(async () => {
-    try { await authApi.logout() } catch { /* ignorar si falla */ }
-    await window.electron.store.delete('jwt')
-    await window.electron.store.delete('profile')
-    setState({ status: 'idle' })
-  }, [])
-
   const clearError = useCallback(() => setState({ status: 'idle' }), [])
+  const logout = useCallback(async () => {
+  await window.electron.store.delete('jwt')
+  await window.electron.store.delete('profile')
+  setState({ status: 'idle' })
+}, [])
 
-  return { state, login, logout, clearError }
+  return { state, login, devLogin, logout, clearError }
 }

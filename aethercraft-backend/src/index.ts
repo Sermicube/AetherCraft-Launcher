@@ -54,10 +54,10 @@ async function bootstrap() {
   }))
 
   // ── Rutas ─────────────────────────────────────────────────────
-  await app.register(authRoutes)
-  await app.register(whitelistRoutes)
-  await app.register(filesRoutes)
-  await app.register(serverRoutes)
+  await app.register(authRoutes,      { prefix: '/auth' })
+  await app.register(whitelistRoutes, { prefix: '/whitelist' })
+  await app.register(filesRoutes,     { prefix: '/files' })
+  await app.register(serverRoutes,    { prefix: '/server' })
 
 
   // ── Error handler global ──────────────────────────────────────

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAuth } from '../hooks/useAuth'
+import { useAuthContext } from '../App'
 
 const STEPS = [
   'Conectando con Microsoft...',
@@ -9,32 +9,30 @@ const STEPS = [
 ]
 
 export function LoginScreen() {
-  const { state, login, clearError } = useAuth()
+  const { state, login, devLogin, clearError } = useAuthContext()
+  const [username, setUsername] = React.useState('')
+  const [uuid, setUuid] = React.useState('')
+
   const isLoading = state.status === 'loading'
   const isError = state.status === 'error'
-  const currentStep = isLoading ? state.step : ''
-  const currentStepIdx = STEPS.indexOf(currentStep)
+  const isDevForm = state.status === 'dev-form'
+
+  const handleDevLogin = async () => {
+    if (!username.trim() || !uuid.trim()) return
+    if (devLogin) await devLogin(username.trim(), uuid.trim())
+  }
 
   return (
     <div style={{
-      flex: 1,
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '48px 24px',
-      gap: 36,
+      flex: 1, display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center',
+      padding: '48px 24px', gap: 36,
     }}>
-
-      {/* Hero */}
       <div style={{ textAlign: 'center' }}>
         <div style={{
-          fontSize: 38,
-          fontWeight: 600,
-          letterSpacing: '-0.02em',
+          fontSize: 38, fontWeight: 600, letterSpacing: '-0.02em',
           background: 'linear-gradient(135deg, #e8eaf0, #c8f5c8)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
+          WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
           lineHeight: 1.1,
         }}>
           AETHER CRAFT
@@ -44,84 +42,74 @@ export function LoginScreen() {
         </div>
       </div>
 
-      {/* Card */}
       <div style={{
-        background: '#13161b',
-        border: '0.5px solid rgba(255,255,255,0.07)',
-        borderRadius: 10,
-        padding: 28,
-        width: '100%',
-        maxWidth: 360,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
+        background: '#13161b', border: '0.5px solid rgba(255,255,255,0.07)',
+        borderRadius: 10, padding: 28, width: '100%', maxWidth: 360,
+        display: 'flex', flexDirection: 'column', gap: 20,
       }}>
 
-        {/* Botón Microsoft — visible cuando está idle o en error */}
-        {!isLoading && (
-          <button
-            onClick={login}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 10,
-              background: 'rgba(47,127,232,0.13)',
-              border: '0.5px solid #2f7fe8',
-              color: '#93c5fd',
-              padding: '13px',
-              borderRadius: 8,
-              fontFamily: 'inherit',
-              fontSize: 13,
-              fontWeight: 500,
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-              width: '100%',
-            }}
-            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(47,127,232,0.22)')}
-            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(47,127,232,0.13)')}
-          >
+        {!isLoading && !isDevForm && !isError && (
+          <button onClick={login} style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            gap: 10, background: 'rgba(47,127,232,0.13)',
+            border: '0.5px solid #2f7fe8', color: '#93c5fd',
+            padding: '13px', borderRadius: 8, fontFamily: 'inherit',
+            fontSize: 13, fontWeight: 500, cursor: 'pointer', width: '100%',
+          }}>
             <MicrosoftLogo />
             Iniciar sesión con Microsoft
           </button>
         )}
 
-        {/* Loading steps */}
+        {isDevForm && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 11, color: '#6b7280', fontFamily: 'monospace', textAlign: 'center' }}>
+              DEV MODE
+            </div>
+            <input
+              value={username}
+              onChange={e => setUsername(e.target.value)}
+              placeholder="Minecraft username"
+              style={{
+                background: '#0d0f12', border: '0.5px solid rgba(255,255,255,0.13)',
+                borderRadius: 6, padding: '10px 12px', color: '#e8eaf0',
+                fontFamily: 'inherit', fontSize: 13, outline: 'none',
+              }}
+            />
+            <input
+              value={uuid}
+              onChange={e => setUuid(e.target.value)}
+              placeholder="UUID (ej: 550e8400-e29b-41d4-a716-...)"
+              style={{
+                background: '#0d0f12', border: '0.5px solid rgba(255,255,255,0.13)',
+                borderRadius: 6, padding: '10px 12px', color: '#e8eaf0',
+                fontFamily: 'inherit', fontSize: 13, outline: 'none',
+              }}
+            />
+            <button onClick={handleDevLogin} style={{
+              background: 'rgba(200,245,200,0.10)', border: '0.5px solid #c8f5c8',
+              color: '#c8f5c8', padding: '11px', borderRadius: 8,
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 500,
+              cursor: 'pointer', width: '100%',
+            }}>
+              Entrar
+            </button>
+          </div>
+        )}
+
         {isLoading && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
             <Spinner />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-              {STEPS.map((step, i) => {
-                const isDone = i < currentStepIdx
-                const isActive = i === currentStepIdx
-                return (
-                  <div key={step} style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 12,
-                    fontFamily: 'monospace',
-                    color: isDone ? '#c8f5c8' : isActive ? '#e8eaf0' : '#6b7280',
-                    transition: 'color 0.3s',
-                  }}>
-                    <span style={{ width: 14, textAlign: 'center' }}>
-                      {isDone ? '✓' : isActive ? '◎' : '○'}
-                    </span>
-                    {step}
-                  </div>
-                )
-              })}
+            <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#e8eaf0' }}>
+              {state.step}
             </div>
           </div>
         )}
 
-        {/* Error */}
         {isError && (
           <div style={{
-            background: 'rgba(248,113,113,0.10)',
-            border: '0.5px solid #f87171',
-            borderRadius: 8,
-            padding: '12px 14px',
+            background: 'rgba(248,113,113,0.10)', border: '0.5px solid #f87171',
+            borderRadius: 8, padding: '12px 14px',
           }}>
             <div style={{ fontSize: 13, color: '#f87171', fontWeight: 500, marginBottom: 4 }}>
               Acceso denegado
@@ -129,27 +117,19 @@ export function LoginScreen() {
             <div style={{ fontSize: 12, color: '#6b7280' }}>
               {state.message}
             </div>
-            <button
-              onClick={clearError}
-              style={{
-                marginTop: 10,
-                fontSize: 11,
-                color: '#f87171',
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                padding: 0,
-                fontFamily: 'monospace',
-                textDecoration: 'underline',
-              }}
-            >
+            <button onClick={clearError} style={{
+              marginTop: 10, fontSize: 11, color: '#f87171',
+              background: 'transparent', border: 'none',
+              cursor: 'pointer', padding: 0, fontFamily: 'monospace',
+              textDecoration: 'underline',
+            }}>
               Intentar de nuevo
             </button>
           </div>
         )}
 
         <div style={{ textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.1)' }}>
-          Autenticación vía Microsoft OAuth + Mojang API
+          {isDevForm ? 'Modo desarrollo — OAuth desactivado' : 'Autenticación vía Microsoft OAuth + Mojang API'}
         </div>
       </div>
     </div>

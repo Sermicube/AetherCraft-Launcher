@@ -153,4 +153,60 @@ export async function authRoutes(app: FastifyInstance) {
     await prisma.session.deleteMany({ where: { userId: payload.sub } })
     return reply.send({ ok: true, data: { message: 'Sesión cerrada' } })
   })
+
+  // ── DEV LOGIN — solo en desarrollo, sin OAuth ─────────────────────
+  if (process.env.ENABLE_DEV_LOGIN === 'true') {
+    app.post<{ Body: { minecraftUsername: string; minecraftUuid: string } }>(
+      '/dev-login',
+      async (req, reply) => {
+        const { minecraftUsername, minecraftUuid } = req.body
+
+        let user = await prisma.user.findUnique({
+          where: { minecraftUuid },
+        })
+
+        if (!user) {
+          return reply.code(403).send({
+            ok: false,
+            error: `"${minecraftUsername}" no está en la whitelist`,
+            code: 'NOT_WHITELISTED',
+          })
+        }
+
+        if (!user.active) {
+          return reply.code(403).send({
+            ok: false,
+            error: 'Tu cuenta ha sido suspendida.',
+            code: 'ACCOUNT_DISABLED',
+          })
+        }
+
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { lastLogin: new Date() },
+        })
+
+        const token = app.jwt.sign({
+          sub: user.id,
+          role: user.role,
+          minecraftUuid: user.minecraftUuid!,
+          minecraftUsername: user.minecraftUsername!,
+        })
+
+        return reply.send({
+          ok: true,
+          data: {
+            token,
+            profile: {
+              id: user.id,
+              minecraftUuid: user.minecraftUuid,
+              minecraftUsername: user.minecraftUsername,
+              role: user.role,
+              skinUrl: `https://crafatar.com/avatars/${user.minecraftUuid}`,
+            },
+          },
+        })
+      }
+    )
+  }
 }
